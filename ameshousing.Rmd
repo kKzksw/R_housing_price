@@ -1,0 +1,102 @@
+---
+title: "Final Project-Factors Affecting Housing Sale Price"
+output: html_notebook
+---
+
+```{r}
+library(tidyverse)
+library(tidymodels)
+
+ames <- read_csv("AmesHousing.csv")
+ames
+```
+```{r}
+set.seed(123)
+ames_split <- initial_split(ames,
+                            prop   = 0.80,
+                            strata = SalePrice)
+
+ames_train <- training(ames_split)
+ames_test  <- testing(ames_split)
+
+set.seed(55)
+ames_folds <- vfold_cv(ames_train, v = 10, strata = SalePrice)
+```
+```{r}
+set.seed(55)
+ames_folds <- vfold_cv(ames_train, v = 10, strata = SalePrice)
+ames_folds
+```
+```{r}
+ames_na_summary <- ames_train %>%
+  summarise(across(everything(), ~ sum(is.na(.)))) %>%
+  pivot_longer(everything(),
+               names_to  = "variable",
+               values_to = "n_missing") %>%
+  arrange(desc(n_missing))
+
+ames_na_summary %>% 
+  filter(n_missing > 0) %>%
+  head(20)
+```
+
+
+```{r}
+ames_recipe <- 
+  recipe(SalePrice ~ ., data = ames_train) %>%
+
+  update_role(Order, PID, new_role = "ID") %>%
+
+  step_impute_median(all_numeric_predictors()) %>%
+
+  step_impute_mode(all_nominal_predictors()) %>%
+
+  step_log(`Gr Liv Area`, base = 10) %>%
+  step_log(`1st Flr SF`, base = 10) %>%
+
+  step_normalize(all_numeric_predictors()) %>%
+
+  step_novel(all_nominal_predictors()) %>%
+
+  step_dummy(all_nominal_predictors()) %>%
+
+  step_zv(all_predictors())
+
+ames_recipe
+
+```
+```{r}
+ames_prep <- ames_recipe %>% prep()
+
+ames_train_clean <- bake(ames_prep, new_data = NULL)
+ames_test_clean  <- bake(ames_prep, new_data = ames_test)
+
+ames_train_clean
+```
+
+```{r}
+write_csv(ames_train_clean, "ames_train_clean_full.csv")
+write_csv(ames_test_clean,  "ames_test_clean_full.csv")
+```
+
+In this project,we first split the dataset into training and testing sets using an 80/20 split, with stratification on SalePrice to preserve the distribution of housing prices across both sets. The training set was used for preprocessing and model development, while the testing set was held out for final model evaluation. Within the training data, we applied 10-fold cross-validation, also stratified by SalePrice, to support robust model tuning and reduce the risk of overfitting.
+
+Before preprocessing, we examined the extent of missing values in the training data to understand data quality issues. To prepare the data for modeling, we constructed a preprocessing pipeline that treats identifier variables (Order and PID) as non-predictive features. Missing values were handled using median imputation for numerical predictors and mode imputation for categorical predictors. Highly skewed numerical variables related to housing size were log-transformed, and all numerical predictors were normalized to ensure comparability. Categorical variables were processed to account for unseen levels and converted into numerical features through dummy encoding. Finally, predictors with zero variance were removed. The same preprocessing steps were applied consistently to both the training and testing datasets to ensure reproducibility and fair model evaluation.
+
+
+[Introductions]
+We used the Ames Housing dataset from Kaggle, which contains 2,930 observations and 80 variables.
+The dataset contains various features and attributes of residential homes in Ames, Iowa, USA.
+The dataset includes a mix of numerical and categorical features, and contains missing values, inconsistent entries, and variables not suitable for modeling.
+
+Accurately predicting housing sale prices is an important business problem for real estate stakeholders such as property sellers, buyers, and financial institutions. Incorrect pricing can lead to extended time on the market, lost revenue opportunities, or increased financial risk in lending decisions. As housing markets are influenced by many structural and location-related factors, data-driven pricing models are increasingly important for supporting consistent and informed decision-making.
+
+The problem addressed in this analysis is the prediction of a home’s final sale price (SalePrice) based on its characteristics. This problem is important because reliable price estimates help stakeholders better understand market value and reduce uncertainty when making pricing, purchasing, or investment decisions. Without an analytical approach, pricing decisions may rely too heavily on subjective judgment or incomplete information.
+
+The goal of this analysis is to develop a predictive framework that estimates housing sale prices using available property features. Specifically, we aim to answer the following questions: which housing characteristics are most strongly associated with sale price, how accurately can sale prices be predicted on unseen data, and how can these insights support better pricing-related decisions. Addressing these questions provides a foundation for more reliable and scalable housing price prediction.
+
+[Exploratory Data Analysis]
+Exploratory Data Analysis (EDA) reveals several key patterns that motivate the need for a structured modeling approach. First, housing sale prices exhibit substantial variability across observations, indicating that price is influenced by multiple interacting factors rather than a single driver. Second, several size- and quality-related variables show uneven distributions, suggesting that certain housing characteristics may have a disproportionate impact on price.
+
+EDA also highlights data characteristics that affect how the problem should be approached analytically. The presence of missing values, skewed numerical variables, and complex categorical features indicates that the raw data cannot be directly used for prediction without further preparation. These findings emphasize the importance of preprocessing and careful feature handling before modeling. Overall, the insights from EDA establish the need for a robust analytical workflow and provide context for the recommendations derived from the predictive models in later sections.
+
